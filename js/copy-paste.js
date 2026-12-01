@@ -78,22 +78,61 @@ function decodePayload(s) {
   return { l: s.slice(1, i), t: s.slice(i + 1) };
 }
 
+// --- Short codes via is.gd: the code is the alias (is.gd/<code>), so is.gd stores the text, not us ---
+// (TinyURL can't be used from a static page: its free endpoint is gone and its API needs a secret token.)
+let shortCode = '';
+const pref = { get: () => { try { return localStorage.getItem('shortener'); } catch { return null; } },
+               set: v => { try { localStorage.setItem('shortener', v); } catch {} } };
+
+// Short links only work for links other people can open, not localhost or a local file.
+const isPublic = () => location.protocol.startsWith('http') && !/^(localhost|127\.|\[::1\]|0\.0\.0\.0)/.test(location.hostname);
+
+async function shortCreate(full) {
+  const res = await fetch('https://is.gd/create.php?format=json&url=' + encodeURIComponent(full));
+  const data = await res.json();
+  if (!data.shorturl) throw new Error(data.errormessage || 'is.gd error');
+  return data.shorturl;
+}
+const aliasOf = short => short.split('/').pop();
+
+// Ask once; the full link (which contains the text) is sent to is.gd.
+function shortAllowed() {
+  if (pref.get()) return pref.get() === 'yes';
+  const ok = confirm('Short codes are made with is.gd.\n\nThis sends your link, including your text, to is.gd, so it is no longer private.\n\nUse short codes?');
+  pref.set(ok ? 'yes' : 'no');
+  return ok;
+}
+
 $('share').onclick = async () => {
   if (!text.value) return say('Nothing to share.');
   const url = location.origin + location.pathname + '#' + await pack(encodePayload());
-  link.value = url; linkRow.style.display = 'flex';
+  link.value = url; shortCode = ''; linkRow.style.display = 'flex';
   history.replaceState(null, '', url);
+  if (!isPublic()) say('Short codes need the site to be online (not localhost). Using the long link.');
+  else if (shortAllowed()) {
+    try {
+      const short = await shortCreate(url);
+      link.value = short; shortCode = aliasOf(short);
+      return copy(short, 'Code ' + shortCode + ': short link copied.');
+    } catch (e) { say('Short code failed (' + e.message + '). Using the long link.'); }
+  }
   if (url.length > 8000) say('Warning: link is long (' + url.length + ' chars); some apps may truncate it.');
   else copy(url, 'Link created and copied.');
 };
 $('copyText').onclick = () => text.value ? copy(text.value, 'Text copied.') : say('Nothing to copy.');
 $('copyLink').onclick = () => copy(link.value, 'Link copied.');
-$('clear').onclick = () => { setShow(false); text.value = ''; link.value = ''; linkRow.style.display = 'none'; history.replaceState(null, '', location.pathname); text.focus(); };
+$('clear').onclick = () => { setShow(false); text.value = ''; link.value = ''; shortCode = ''; linkRow.style.display = 'none'; history.replaceState(null, '', location.pathname); text.focus(); };
 
 // --- open a code (or a full link) and show it ---
 const codeOf = s => s.trim().split('#').pop().trim();   // accepts "https://…/#CODE" or just "CODE"
 
 async function openCode(raw) {
+  const s = raw.trim();
+  // is.gd link or short alias (e.g. "5iOyZE"): is.gd redirects back here with the text in the link
+  const gd = s.match(/is\.gd\/([\w-]+)/i);
+  const alias = gd ? gd[1] : (!s.includes('#') && /^[A-Za-z0-9_-]{3,12}$/.test(s) ? s : '');
+  if (alias) { say('Opening code ' + alias + '…'); location.href = 'https://is.gd/' + alias; return; }
+
   const code = codeOf(raw);
   if (!code) return say('Enter a code first.');
   try {
@@ -109,6 +148,18 @@ async function openCode(raw) {
 
 $('openCode').onclick = () => openCode($('codeIn').value);
 $('codeIn').onkeydown = e => e.key === 'Enter' && openCode(e.target.value);
-$('copyCode').onclick = () => copy(codeOf(link.value), 'Code copied.');
+$('copyCode').onclick = () => shortCode ? copy(shortCode, 'Code copied.') : copy(codeOf(location.hash), 'Code copied.');
+
+// manual button: (re)try making a short code for the current link
+$('shorten').onclick = async () => {
+  if (!isPublic()) return say('Short codes need the site to be online (not localhost).');
+  const full = location.origin + location.pathname + location.hash;
+  if (!confirm('This sends the full link, including your text, to is.gd.\n\nContinue?')) return;
+  try {
+    const short = await shortCreate(full);
+    link.value = short; shortCode = aliasOf(short);
+    copy(short, 'Code ' + shortCode + ': short link copied.');
+  } catch (e) { say('Short code failed (' + e.message + ').'); }
+};
 
 if (location.hash.length > 1) openCode(location.hash);
