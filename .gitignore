@@ -1,0 +1,21 @@
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Dependencies / build
+node_modules/
+dist/
+build/
+
+# Logs and env
+*.log
+.env
+.env.*
+
+# Claude Code local settings
+.claude/settings.local.json

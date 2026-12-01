@@ -1,0 +1,10 @@
+/* Only what Tailwind utilities can't express: code view and syntax colours. */
+#view .ln { display:flex; }
+#view .ln:hover { background:#f3f1ea; }
+#view .no { flex:none; width:3.5em; padding-right:14px; text-align:right; color:#7a786f; user-select:none; }
+#view .src { white-space:pre; padding-right:14px; }
+
+.tk-c { color:#8a877d; font-style:italic; }
+.tk-s { color:#2f7a3d; }
+.tk-n { color:#a8590b; }
+.tk-k { color:#a12a5c; }
